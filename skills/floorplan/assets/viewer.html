@@ -1094,10 +1094,15 @@ async function layout(view) {
   const deg = new Map();
   const bump = (id) => deg.set(id, (deg.get(id) || 0) + 1);
   for (const e of view.edges) { bump(e.a); bump(e.b); }
+  // External nodes go in the LAST layer. ELK reverses an edge from a LAST node to an ordinary node, but
+  // rejects an edge between two LAST nodes, so an external node that points at another external node
+  // is left to ordinary layering (it then sits left of its target).
+  const isExternal = (id) => id.startsWith('n:') && nodes.get(id.slice(2))?.kind === 'external';
+  const pointsAtExternal = new Set(view.edges.filter((e) => isExternal(e.a) && isExternal(e.b)).map((e) => e.a));
   const children = [];
   for (const item of view.visible) {
     const [w, hh] = SIZES[info(item).type] || SIZES.file;
-    const ext = item.startsWith('n:') && nodes.get(item.slice(2)).kind === 'external';
+    const ext = isExternal(item) && !pointsAtExternal.has(item);
     children.push({ id: item, width: w, height: Math.max(hh + cardExtraH(item) + (answerNote(item) ? NOTE_H : 0), (deg.get(item) || 0) * 7 + 28), ...(ext ? { layoutOptions: { 'elk.layered.layering.layerConstraint': 'LAST' } } : {}) });
   }
   for (const c of view.connectors) {
