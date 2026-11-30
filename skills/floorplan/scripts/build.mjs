@@ -247,6 +247,68 @@ const resolveEndpoint = (ref, where) => {
   return null;
 };
 
+// ---------- facts on external nodes ----------
+// Optional labelled facts for an outside system (a service, a hardware peripheral): tiles, sections of
+// rows and evidence, each with a provenance and optional file:line references. Validated, secret-masked
+// like every other text, and passed to graph.json as is; nodes without facts are untouched.
+const FACT_PROVS = ['source_confirmed', 'inferred', 'unresolved', 'manual', 'verified'];
+const FACT_NOTES = ['advisory', 'gap', 'conflict'];
+const FACT_TEXT_MAX = 300;
+function checkFacts(n, where) {
+  const f = n.facts, A = 'architecture.json';
+  const text = (obj, key, at, required) => {
+    if (obj[key] === undefined && !required) return;
+    if (!isStr(obj[key])) return err(`${at}.${key} is required`);
+    if (obj[key].length > FACT_TEXT_MAX) return err(`${at}.${key} is longer than ${FACT_TEXT_MAX} characters`);
+    obj[key] = scrub(obj[key], A, `${at}.${key}`);
+  };
+  const list = (arr, at, max) => {
+    if (!Array.isArray(arr)) { err(`${at} must be an array`); return []; }
+    if (arr.length > max) { err(`${at} has ${arr.length} entries; at most ${max}`); return []; }
+    return arr;
+  };
+  const refs = (obj, at) => {
+    if (obj.at === undefined) return;
+    list(obj.at, `${at}.at`, 20).forEach((r, k) => {
+      const ra = `${at}.at[${k}]`;
+      if (!r || typeof r !== 'object') return err(`${ra} must be an object`);
+      if (!isStr(r.path)) return err(`${ra}.path is required`);
+      if (!includedSet.has(r.path)) err(`${ra}.path "${r.path}" is not a file in the map`);
+      if (!Number.isInteger(r.line) || r.line < 1) err(`${ra}.line must be a whole number from 1`);
+      for (const key of Object.keys(r)) if (!['path', 'line'].includes(key)) err(`${ra}.${key} is not a facts field`);
+    });
+  };
+  const fact = (x, at, keys) => {
+    if (!x || typeof x !== 'object' || Array.isArray(x)) return err(`${at} must be an object`);
+    for (const key of Object.keys(x)) if (!keys.includes(key)) err(`${at}.${key} is not a facts field`);
+    if (keys.includes('label')) text(x, 'label', at, true);
+    if (keys.includes('value')) text(x, 'value', at, true);
+    if (keys.includes('text')) text(x, 'text', at, true);
+    if (keys.includes('prov') && !FACT_PROVS.includes(x.prov)) err(`${at}.prov "${x.prov}" must be one of ${FACT_PROVS.join(', ')}`);
+    if (x.note !== undefined && !FACT_NOTES.includes(x.note)) err(`${at}.note "${x.note}" must be one of ${FACT_NOTES.join(', ')}`);
+    refs(x, at);
+  };
+  const at = `${where}.facts`;
+  if (!f || typeof f !== 'object' || Array.isArray(f)) return err(`${at} must be an object`);
+  for (const key of Object.keys(f)) if (!['tiles', 'sections', 'evidence'].includes(key)) err(`${at}.${key} is not a facts field`);
+  const ROW = ['label', 'value', 'prov', 'note', 'at'];
+  if (f.tiles !== undefined) list(f.tiles, `${at}.tiles`, 8).forEach((x, k) => fact(x, `${at}.tiles[${k}]`, ROW));
+  if (f.sections !== undefined) list(f.sections, `${at}.sections`, 20).forEach((s, k) => {
+    const sa = `${at}.sections[${k}]`;
+    if (!s || typeof s !== 'object' || Array.isArray(s)) return err(`${sa} must be an object`);
+    for (const key of Object.keys(s)) if (!['title', 'rows'].includes(key)) err(`${sa}.${key} is not a facts field`);
+    text(s, 'title', sa, true);
+    list(s.rows, `${sa}.rows`, 50).forEach((x, j) => fact(x, `${sa}.rows[${j}]`, ROW));
+  });
+  if (f.evidence !== undefined) list(f.evidence, `${at}.evidence`, 500).forEach((x, k) => fact(x, `${at}.evidence[${k}]`, ['text', 'at']));
+}
+nodes.forEach((n, i) => {
+  if (!n || typeof n !== 'object' || n.facts === undefined) return;
+  const where = `nodes[${i}] ("${n.id}")`;
+  if (n.kind !== 'external') { warn(`${where}.facts is only used on external nodes; ignored`); delete n.facts; return; }
+  checkFacts(n, where);
+});
+
 // ---------- links ----------
 const links = new Map(); // key -> link
 const addLink = (a, b, k, extra = {}) => {
@@ -575,6 +637,7 @@ const graph = {
       id: n.id, parent: n.parent || null, label: n.label, kind: n.kind, summary: n.summary || '', details: n.details || '',
       tags: n.tags || [], paths: n.paths || [], packages: n.packages || [], hosts: n.hosts || [],
       stats: { ...stats.get(n.id), repos: [...stats.get(n.id).repos] },
+      ...(n.kind === 'external' && n.facts ? { facts: n.facts } : {}),
     })),
     ...(unassigned.length ? [{ id: 'unassigned', parent: null, label: 'Unassigned', kind: 'misc', summary: 'Files no node claims. Add globs in architecture.json to place them.', details: '', tags: [], paths: [], packages: [], hosts: [], stats: { ...stats.get('unassigned'), repos: [...stats.get('unassigned').repos] } }] : []),
   ],

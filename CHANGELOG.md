@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Facts on outside systems:** an `external` node can carry structured `facts`, such as a hardware peripheral's pins and clock or a service's limits. The details panel shows them like the rest of Floorplan: tiles, titled sections, a badge per fact for where it came from (source, inferred, unknown, entered by a person, checked on the real system), file:line links that open the editor, and the evidence folded away. Nodes without facts look as before.
 - **Two connected outside services no longer blank the map:** an edge between two `external` nodes built without errors, but the overview showed "Layout failed". Every external node is placed in the last column, and the layout engine cannot draw an edge between two nodes that are both held there. An external node that points at another external node is now left free, so it sits just before the one it points at. Maps without such an edge are laid out exactly as before. Reported in #149.
 
 ## 0.11.0 (2026-11-16)
