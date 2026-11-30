@@ -32,6 +32,7 @@ Each node is a chip on the board. Hierarchy comes from `parent`. A node with no 
 | `parent` | string | id of the enclosing node |
 | `summary` | string | one sentence: what it's responsible for |
 | `details` | string | optional longer notes; blank lines separate paragraphs |
+| `facts` | object | optional, `external` nodes only: structured facts shown in the details panel instead of `details` (see below) |
 | `paths` | string[] | globs claiming files (see below) |
 | `exclude` | string[] | globs to carve files back out of `paths`. **Inherited by all descendants**, e.g. `"exclude": ["**/*.test.tsx"]` on a frontend node keeps co-located tests out of every child, so a separate Tests node can claim them |
 | `packages` | string[] | **external nodes:** package names this node stands for, e.g. `"stripe"`, `"npm:@stripe/*"`, `"pypi:sqlalchemy"`. Imports of them become edges to this node |
@@ -50,6 +51,29 @@ Kinds, briefly:
 - `script`: one-off and ops scripts
 - `infra`: deploy, CI, IaC
 - `external`: databases and third-party APIs. These own no files.
+
+### Facts on external nodes
+
+An outside system can carry labelled facts. The panel shows them as tiles and sections, each with a
+provenance badge, and folds the evidence away. Give `details` too: older Floorplan versions show
+that instead.
+
+```json
+"facts": {
+  "tiles":    [{ "label": "SDA", "value": "GPIO5", "prov": "source_confirmed" }],
+  "sections": [{ "title": "Bus configuration", "rows": [
+                 { "label": "Clock", "value": "400 kHz", "prov": "source_confirmed",
+                   "at": [{ "path": "src/bus.c", "line": 4 }] },
+                 { "label": "Pull-ups", "value": "check external pull-ups", "prov": "inferred", "note": "advisory" } ] }],
+  "evidence": [{ "text": "clock from BUS_HZ", "at": [{ "path": "src/bus.c", "line": 1 }] }]
+}
+```
+
+- `prov`: `source_confirmed`, `inferred`, `unresolved`, `manual` or `verified`.
+- `note` (optional): `advisory`, `gap` or `conflict`, which highlights the row.
+- `at` (optional): files in the map with a line. The panel links them to the editor. A file that is not in the map loses its link, with a warning; the fact itself stays.
+- Limits: 8 tiles, 20 sections, 50 rows a section, 500 evidence entries, 20 `at` entries each,
+  and 300 characters a text. Secrets are masked as in other text.
 
 ### Glob syntax
 - `**` matches any number of directories, `*` stays within one path segment, `?` matches one character, `{a,b}` is alternation.

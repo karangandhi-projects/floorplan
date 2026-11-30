@@ -359,6 +359,29 @@ body.no-panel #panel-resize { opacity: 0; pointer-events: none; }
 .stats div { background: rgba(var(--ink), .04); border-radius: 14px; padding: 10px 12px; }
 .stats b { display: block; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 .stats span { font-size: 12px; color: var(--text-3); }
+/* facts on external nodes: rows of label / value / provenance badge / file:line */
+.fstats b { font-size: 15px; }
+.frows { display: flex; flex-direction: column; gap: 2px; }
+.frow { display: grid; grid-template-columns: minmax(84px, 34%) 1fr auto; gap: 4px 10px; align-items: baseline; padding: 6px 10px; border-radius: 12px; }
+.frow:hover { background: rgba(var(--ink), .03); }
+.frow .fl { color: var(--text-3); font-size: 12.5px; }
+.frow .fv { color: var(--text); line-height: 1.45; overflow-wrap: anywhere; }
+.frow .fats { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 4px; }
+.frow.fn-advisory, .frow.fn-conflict { background: rgba(240, 170, 40, .09); }
+.frow.fn-gap { background: rgba(var(--ink), .035); }
+.fat { font-family: var(--mono); font-size: 11px; color: var(--text-3); background: rgba(var(--ink), .05); border-radius: 999px; padding: 1px 7px; text-decoration: none; white-space: nowrap; }
+a.fat:hover { color: var(--text); background: rgba(var(--ink), .09); }
+.fb { font-size: 10.5px; font-weight: 600; border-radius: 999px; padding: 2px 7px; white-space: nowrap; }
+.fb-source_confirmed { color: #1f8a5b; background: rgba(31, 138, 91, .12); }
+.fb-inferred { color: #b7791f; background: rgba(183, 121, 31, .13); }
+.fb-unresolved { color: var(--text-3); background: rgba(var(--ink), .07); }
+.fb-manual { color: #3b6fd8; background: rgba(59, 111, 216, .12); }
+.fb-verified { color: #0f7f8c; background: rgba(15, 127, 140, .14); }
+details.fev summary { cursor: pointer; list-style: none; }
+details.fev summary::-webkit-details-marker { display: none; }
+details.fev summary h3::before { content: '▸'; font-size: 10px; }
+details.fev[open] summary h3::before { content: '▾'; }
+.fev .fe { padding: 6px 10px; color: var(--text-2); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
 .bar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; margin: 14px 0 10px; gap: 3px; }
 .bar span { border-radius: 999px; }
 .legend-row { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-2); }
@@ -1629,6 +1652,25 @@ const routeRow = (ri, extra = '') => {
   return `<a class="row" data-go="r:${ri}"><span class="method" style="--m:${methodVar(r.m)};margin-top:1px">${h(r.m)}</span><span class="rt"><div class="rn">${h(r.name)}</div>${r.d ? `<div class="rd">${h(r.d)}</div>` : ''}<div class="rp">${h(r.p)}</div></span>${extra ? `<span class="rc">${extra}</span>` : ''}</a>`;
 };
 const listSec = (title, rows, count, max = 30) => rows.length ? `<div class="sec"><h3>${h(title)} <span class="c">${count ?? rows.length}</span></h3><div class="list">${rows.slice(0, max).join('')}${rows.length > max ? `<div class="more">+${rows.length - max} more</div>` : ''}</div></div>` : '';
+// ---------- facts on external nodes (tiles, sections, provenance badges, file:line, folded evidence) ----------
+function factsHtml(facts) {
+  const FACT_BADGE = { source_confirmed: ['source', 'Found in the source code'], inferred: ['inferred', 'Derived from other facts, not written in code'],
+    unresolved: ['unknown', 'Could not be determined'], manual: ['manual', 'Entered by a person'], verified: ['verified', 'Checked on the real system by a person'] };
+  const base = (p) => p.slice(p.lastIndexOf('/') + 1);
+  const ats = (refs) => (refs || []).map((r) => {
+    const label = `${base(r.path)}:${r.line}`, full = `${r.path}:${r.line}`, url = editorUrl(r.path, r.line);
+    return url ? `<a class="fat" href="${hk(url)}" title="${h(full)}">${h(label)}</a>` : `<span class="fat" title="${h(full)}">${h(label)}</span>`;
+  }).join('');
+  const badge = (prov) => { const [word, tip] = FACT_BADGE[prov] || [prov, '']; return `<span class="fb fb-${h(prov)}" title="${h(tip)}">${h(word)}</span>`; };
+  const row = (x) => `<div class="frow${x.note ? ` fn-${h(x.note)}` : ''}"><span class="fl">${h(x.label)}</span><span class="fv">${h(x.value)}</span>${badge(x.prov)}${x.at?.length ? `<span class="fats">${ats(x.at)}</span>` : ''}</div>`;
+  let out = '';
+  const tiles = facts.tiles || [];
+  if (tiles.length) out += `<div class="sec"><div class="stats fstats">${tiles.map((x) => `<div title="${h(`${x.label}: ${x.value} (${(FACT_BADGE[x.prov] || [x.prov])[0]})`)}"><b>${h(x.value)}</b><span>${h(x.label)}</span></div>`).join('')}</div></div>`;
+  for (const s of facts.sections || []) if (s.rows?.length) out += `<div class="sec"><h3>${h(s.title)} <span class="c">${s.rows.length}</span></h3><div class="frows">${s.rows.map(row).join('')}</div></div>`;
+  const ev = facts.evidence || [];
+  if (ev.length) out += `<details class="sec fev"><summary><h3>Evidence <span class="c">${ev.length}</span></h3></summary>${ev.map((x) => `<div class="fe">${h(x.text)}${x.at?.length ? ` <span class="fats">${ats(x.at)}</span>` : ''}</div>`).join('')}</details>`;
+  return out;
+}
 const pathBox = (p) => `<div class="pp"><span>${h(p)}</span><button data-copy="${hk(p)}" title="Copy">${iconI('copy')}</button></div>`;
 function header(i) {
   const kind = i.type === 'node' ? i.kind : i.type === 'symbol' ? i.symKind : i.type === 'route' ? 'Endpoint' : i.type === 'module' ? 'file' : i.type;
@@ -1740,10 +1782,11 @@ function itemPanel(item, viaConnector) {
   if (viaConnector || (parentOf.get(item) !== state.container && state.container !== item)) actions.push(`<button class="btn soft" data-go="${hk(item)}">Show on map</button>`);
   if (i.type === 'node' || i.type === 'dir') {
     const n = i.n, s = statsOf(item);
-    if (n?.details) html += n.details.split(/\n\n+/).map((p) => `<p class="pd" style="margin-top:8px">${h(p)}</p>`).join('');
+    if (n?.details && !n?.facts) html += n.details.split(/\n\n+/).map((p) => `<p class="pd" style="margin-top:8px">${h(p)}</p>`).join('');
     if (n?.paths?.length || i.d) html += pathBox(i.d ? i.d.path + '/' : n.paths.join('  '));
     if (actions.length) html += `<div class="actions">${actions.join('')}</div>`;
     html += '</div>';
+    if (n?.facts) html += factsHtml(n.facts);
     if (s?.files) {
       const langs = Object.entries(n?.stats.langs || {}).sort((a, b) => b[1] - a[1]).slice(0, 5);
       const tot = langs.reduce((a, [, v]) => a + v, 0) || 1;
