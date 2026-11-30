@@ -269,14 +269,18 @@ function checkFacts(n, where) {
   };
   const refs = (obj, at) => {
     if (obj.at === undefined) return;
+    const keep = [];
     list(obj.at, `${at}.at`, 20).forEach((r, k) => {
       const ra = `${at}.at[${k}]`;
       if (!r || typeof r !== 'object') return err(`${ra} must be an object`);
       if (!isStr(r.path)) return err(`${ra}.path is required`);
-      if (!includedSet.has(r.path)) err(`${ra}.path "${r.path}" is not a file in the map`);
       if (!Number.isInteger(r.line) || r.line < 1) err(`${ra}.line must be a whole number from 1`);
       for (const key of Object.keys(r)) if (!['path', 'line'].includes(key)) err(`${ra}.${key} is not a facts field`);
+      // a link to a file outside the map would lead nowhere: drop the link, keep the fact
+      if (!includedSet.has(r.path)) return warn(`${ra}.path "${r.path}" is not a file in the map; link dropped`);
+      keep.push(r);
     });
+    if (Array.isArray(obj.at)) obj.at = keep;
   };
   const fact = (x, at, keys) => {
     if (!x || typeof x !== 'object' || Array.isArray(x)) return err(`${at} must be an object`);

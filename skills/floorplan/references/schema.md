@@ -71,7 +71,7 @@ that instead.
 
 - `prov`: `source_confirmed`, `inferred`, `unresolved`, `manual` or `verified`.
 - `note` (optional): `advisory`, `gap` or `conflict`, which highlights the row.
-- `at` (optional): files in the map with a line. The panel links them to the editor.
+- `at` (optional): files in the map with a line. The panel links them to the editor. A file that is not in the map loses its link, with a warning; the fact itself stays.
 - Limits: 8 tiles, 20 sections, 50 rows a section, 500 evidence entries, 20 `at` entries each,
   and 300 characters a text. Secrets are masked as in other text.
 

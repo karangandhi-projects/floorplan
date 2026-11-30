@@ -80,8 +80,12 @@ test('malformed facts fail the build with the exact field named', () => {
   }
 });
 
-test('evidence paths must be files Floorplan included, like edge endpoints', () => {
-  assert.match(buildErrors(project({ facts: { evidence: [{ text: 't', at: [{ path: 'src/missing.c', line: 2 }] }] } })), /facts\.evidence\[0\]\.at\[0\]\.path "src\/missing\.c" is not a file in the map/);
+test('a reference to a file outside the map is dropped with a warning; the fact stays', () => {
+  const root = project({ facts: { evidence: [{ text: 'kept', at: [{ path: 'src/missing.c', line: 2 }, { path: 'src/bus.c', line: 1 }] }] } });
+  const out = build(root);
+  assert.equal(out.ok, true);
+  assert.ok(out.warnings.some((w) => w.includes('facts.evidence[0].at[0].path "src/missing.c" is not a file in the map; link dropped')), JSON.stringify(out.warnings));
+  assert.deepEqual(bus(root).facts.evidence, [{ text: 'kept', at: [{ path: 'src/bus.c', line: 1 }] }]);
 });
 
 test('secrets in facts are masked like in every other text field', () => {
